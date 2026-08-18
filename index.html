@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Redline — pre-flight review for database migrations</title>
+    <meta
+      name="description"
+      content="Redline reads the SQL in your pull request and tells you which statements take a blocking lock, rewrite the table, or can't be undone — before anyone hits merge."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#faf9f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e0d0c" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      // Inline and first so the painted background is already correct — a light
+      // flash before a dark page is the tell that dark mode was bolted on.
+      (function () {
+        try {
+          var saved = localStorage.getItem('redline-theme');
+          if (saved === 'light' || saved === 'dark') {
+            document.documentElement.setAttribute('data-theme', saved);
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#demo">Skip to the demo</a>
+
+    <header class="nav">
+      <div class="shell nav__inner">
+        <a class="wordmark" href="#top" aria-label="Redline, home">
+          <span class="wordmark__mark" aria-hidden="true"></span>
+          Redline
+        </a>
+        <nav class="nav__links" aria-label="Sections">
+          <a href="#demo">Try it</a>
+          <a href="#checks">What it catches</a>
+          <a href="#workflow">Where it runs</a>
+        </nav>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme">
+          <svg class="theme-toggle__sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4.2" />
+            <path d="M12 2.6v2.6M12 18.8v2.6M21.4 12h-2.6M5.2 12H2.6M18.6 5.4l-1.8 1.8M7.2 16.8l-1.8 1.8M18.6 18.6l-1.8-1.8M7.2 7.2 5.4 5.4" />
+          </svg>
+          <svg class="theme-toggle__moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20 13.4A8.2 8.2 0 1 1 10.6 4a6.6 6.6 0 0 0 9.4 9.4Z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- ── Hero ─────────────────────────────────────────────────────────── -->
+      <section class="hero">
+        <div class="shell hero__inner">
+          <p class="eyebrow">Pre-flight review for database migrations</p>
+          <h1 class="hero__title">
+            Your migration passed CI.<br />
+            <span class="hero__title-accent">It&rsquo;ll still lock the table.</span>
+          </h1>
+          <p class="hero__lede">
+            A migration that runs in 40&nbsp;ms against an empty test database can hold an
+            <code>ACCESS&nbsp;EXCLUSIVE</code> lock for eleven minutes against a real one. Redline reads the SQL in your
+            pull request and tells you which statements block, which rewrite the table, and which one you will not be
+            able to undo &mdash; before anyone hits merge.
+          </p>
+          <div class="hero__cta">
+            <a class="button button--primary" href="#demo">Try it on your migration</a>
+            <p class="hero__note">
+              Runs entirely in your browser. No account, no database connection, nothing leaves the page.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Live demo: the product, actually running ─────────────────────── -->
+      <section class="demo" id="demo">
+        <div class="shell">
+          <div class="section-head">
+            <p class="eyebrow">The product</p>
+            <h2 class="section-title">This is it, running on this page.</h2>
+            <p class="section-lede">
+              Edit the SQL. Findings update as you type &mdash; same rule engine that runs in CI, no server round trip.
+              Click any finding to jump to the line it came from.
+            </p>
+          </div>
+
+          <div class="samples" role="group" aria-label="Example migrations">
+            <button type="button" class="samples__pick" data-sample="column" aria-pressed="true">Add a column</button>
+            <button type="button" class="samples__pick" data-sample="index" aria-pressed="false">Ship an index</button>
+            <button type="button" class="samples__pick" data-sample="cleanup" aria-pressed="false">Clean-up migration</button>
+            <button type="button" class="samples__pick" data-sample="safe" aria-pressed="false">The careful version</button>
+          </div>
+
+          <div class="workbench">
+            <div class="pane pane--editor">
+              <div class="pane__bar">
+                <span class="pane__name" data-file-name>0043_add_billing_email.sql</span>
+                <span class="pane__meta"><span data-statement-count>0</span> statements</span>
+              </div>
+              <div class="editor">
+                <div class="editor__gutter" data-gutter aria-hidden="true"></div>
+                <label class="visually-hidden" for="sql">Migration SQL</label>
+                <textarea
+                  id="sql"
+                  class="editor__input"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  autocorrect="off"
+                  wrap="off"
+                ></textarea>
+              </div>
+            </div>
+
+            <div class="pane pane--findings">
+              <div class="verdict" data-verdict>
+                <span class="verdict__dot" aria-hidden="true"></span>
+                <span class="verdict__text" data-verdict-text>Reviewing&hellip;</span>
+              </div>
+              <ol class="findings" data-findings aria-live="polite" aria-relevant="additions text"></ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── What it catches ─────────────────────────────────────────────── -->
+      <section class="checks" id="checks">
+        <div class="shell">
+          <div class="section-head">
+            <p class="eyebrow">The rule set</p>
+            <h2 class="section-title">What it looks for</h2>
+            <p class="section-lede">
+              Every rule is a lock or a durability hazard that PostgreSQL documents and that a test database is too
+              small to reveal. Six of the <span data-rule-count>twelve</span>:
+            </p>
+          </div>
+
+          <ul class="check-grid">
+            <li class="check">
+              <code class="check__pattern">ALTER COLUMN &hellip; TYPE</code>
+              <h3 class="check__title">Table rewrites</h3>
+              <p>
+                Rewrites every row under <code>ACCESS EXCLUSIVE</code> &mdash; reads stop too, not just writes. Redline
+                stays quiet for the widening cases Postgres does in the catalog, and says which assumption it made.
+              </p>
+            </li>
+            <li class="check">
+              <code class="check__pattern">CREATE INDEX</code>
+              <h3 class="check__title">Index builds that block writes</h3>
+              <p>
+                A plain build holds a <code>SHARE</code> lock until it finishes and every write queues behind it. Redline
+                asks for <code>CONCURRENTLY</code> &mdash; then warns if you put <code>CONCURRENTLY</code> inside a
+                transaction, where Postgres refuses to run it at all.
+              </p>
+            </li>
+            <li class="check">
+              <code class="check__pattern">ADD COLUMN &hellip; NOT NULL</code>
+              <h3 class="check__title">Constraints a real table can&rsquo;t satisfy</h3>
+              <p>
+                With no default this fails outright on any table with a row in it &mdash; the exact statement that passes
+                on an empty CI database. With a volatile default like <code>gen_random_uuid()</code> it succeeds, and
+                rewrites the table instead.
+              </p>
+            </li>
+            <li class="check">
+              <code class="check__pattern">DROP COLUMN &middot; TRUNCATE</code>
+              <h3 class="check__title">Things you can&rsquo;t take back</h3>
+              <p>
+                Fast, and permanent. The down-migration is a restore from backup. Redline says that out loud rather than
+                counting a statement as safe because it returned quickly.
+              </p>
+            </li>
+            <li class="check">
+              <code class="check__pattern">RENAME COLUMN</code>
+              <h3 class="check__title">Renames that break the deploy window</h3>
+              <p>
+                Instant in the database, and irrelevant to the old pods still selecting the old name. The hazard is the
+                minutes between the migration and the last container rolling.
+              </p>
+            </li>
+            <li class="check">
+              <code class="check__pattern">SET lock_timeout</code>
+              <h3 class="check__title">The missing seatbelt</h3>
+              <p>
+                A statement waiting for <code>ACCESS EXCLUSIVE</code> queues every query behind itself while it waits.
+                One long-running <code>SELECT</code> is enough to stall the table. Redline flags a migration that never
+                sets a timeout.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ── Where it runs ───────────────────────────────────────────────── -->
+      <section class="workflow" id="workflow">
+        <div class="shell">
+          <div class="section-head">
+            <p class="eyebrow">Where it runs</p>
+            <h2 class="section-title">Three places. Two of them exist.</h2>
+          </div>
+
+          <ol class="steps">
+            <li class="step">
+              <span class="step__status step__status--live">Working now</span>
+              <h3 class="step__title">On this page</h3>
+              <p>
+                The panel above is not a recording. It imports <code>rules.js</code> and runs it against whatever you
+                type, in your browser.
+              </p>
+            </li>
+            <li class="step">
+              <span class="step__status step__status--live">Working now</span>
+              <h3 class="step__title">In CI</h3>
+              <p>One command, same rules. Exits non-zero on anything blocking so the build stops.</p>
+              <pre class="step__code"><code>node bin/redline.js migrations/*.sql</code></pre>
+            </li>
+            <li class="step">
+              <span class="step__status step__status--todo">Not built yet</span>
+              <h3 class="step__title">As a comment on the pull request</h3>
+              <p>
+                A GitHub app that posts findings inline on the diff is the obvious next thing. It does not exist, so
+                there is no screenshot of it here.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ── The honest section (this is deliberate, see DECISIONS.md) ───── -->
+      <section class="honest">
+        <div class="shell honest__inner">
+          <h2 class="section-title">No logo wall.</h2>
+          <p>
+            The move here is normally a row of grey company logos and a number &mdash; <em>trusted by 4,000&nbsp;teams</em>
+            &mdash; and both would be invented. Redline is new. It has no customers to name and no usage to report, and
+            an engineer can smell a fabricated one from the top of the page.
+          </p>
+          <p>
+            So here is the entire honest claim: <strong>one rule set, <span data-rule-count>twelve</span> checks, written
+            against PostgreSQL&rsquo;s documented locking behaviour, running in front of you with no server involved.</strong>
+            It pattern-matches SQL; it does not parse it, and it cannot see your schema or your row counts. Where a
+            verdict depends on something it can&rsquo;t know, the finding tells you which assumption it made.
+          </p>
+        </div>
+      </section>
+
+      <!-- ── Closing CTA ─────────────────────────────────────────────────── -->
+      <section class="closing">
+        <div class="shell closing__inner">
+          <h2 class="section-title">Read the rules before you trust them.</h2>
+          <p>
+            Every check is a plain function with the reasoning in a comment above it. If one is wrong for your Postgres
+            version, it is thirty lines to see why.
+          </p>
+          <a class="button button--primary" data-repo-link href="https://github.com/nihalmishra-2005/redline">
+            Read the rule set on GitHub
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="shell footer__inner">
+        <p>
+          <strong>Redline</strong> &mdash; a demo build. PostgreSQL first; MySQL and MariaDB share some of these hazards
+          and not others, and the rules don&rsquo;t cover them yet.
+        </p>
+        <p class="footer__legal">Built as a portfolio project. No analytics, no cookies, no third-party requests.</p>
+      </div>
+    </footer>
+
+    <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
